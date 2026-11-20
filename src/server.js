@@ -142,7 +142,7 @@ function pagedResult(job, offset, limit, textOffset, textLimit) {
       }
     }
   }
-  return { job_id: job.id, status: job.status, error: job.error ?? null, request_cursor: job.request_cursor ?? null, ready: job.status === "completed" && job.result != null, result_count: job.result_count, billed_credits: job.billed_credits, source_exhausted: Boolean(job.source_exhausted), next_cursor: job.next_cursor ?? null, result, pagination };
+  return { job_id: job.id, status: job.status, error: job.error ?? null, request_cursor: job.request_cursor ?? null, ready: job.status === "completed" && job.result != null, result_count: job.result_count, billed_credits: job.billed_credits, source_exhausted: Boolean(job.source_exhausted), next_cursor: job.next_cursor ?? null, notices: job.notices ?? [], result, pagination };
 }
 
 function pageInfo(total, offset, limit) {
@@ -167,7 +167,7 @@ const extractionSchema = z.object({
 export function createServer() {
   const server = new McpServer(
     { name: "Caelario", version: VERSION },
-    { instructions: "For first-time setup or a missing connection key, direct the user to https://app.caelario.com/connect to create an account and follow the browser setup. Never ask them to paste the key into chat. Use discover_platforms and get_operation_guide before unfamiliar or expensive work. Prefer extract_now for one bounded target. Use durable jobs or batches for larger work, then wait and page the result. Only a Caelario workspace API key is needed; never ask users for social-network credentials." },
+    { instructions: "For first-time setup or a missing connection key, direct the user to https://app.caelario.com/connect to create an account and follow the browser setup. Never ask them to paste the key into chat. Use discover_platforms and get_operation_guide before unfamiliar or expensive work. Prefer extract_now for one bounded target. Use durable jobs or batches for larger work, then wait and page the result. For common research jobs (competitor reviews, creator vetting, hashtag and market trends, ad research, audience and post-engagement studies) call list_templates, preview one with plan_template (free; shows each step and its credit estimate), confirm with the user, then run_plan and read each job's result. Only a Caelario workspace API key is needed; never ask users for social-network credentials." },
   );
   const tool = (name, description, inputSchema, handler) => server.registerTool(name, { description, inputSchema }, async (input) => {
     try {
@@ -238,6 +238,10 @@ export function createServer() {
   tool("create_schedule", "Create a timezone-aware once, daily, weekly, or monthly extraction schedule.", scheduleSchema, (input) => api("POST", "/v1/schedules", { body: { ...input, overlap_policy: "skip" } }));
   tool("update_schedule", "Replace a schedule definition while preserving its run history.", scheduleSchema.extend({ schedule_id: id }), ({ schedule_id, ...input }) => api("PUT", `/v1/schedules/${schedule_id}`, { body: { ...input, overlap_policy: "skip" } }));
   tool("manage_schedule", "Pause, resume, run now, or delete an extraction schedule.", z.object({ schedule_id: id, action: z.enum(["pause", "resume", "run", "delete"]) }), ({ schedule_id, action }) => action === "delete" ? api("DELETE", `/v1/schedules/${schedule_id}`) : api("POST", `/v1/schedules/${schedule_id}/${action}`));
+  tool("list_templates", "List ready-made research templates (competitor review, creator vetting, trends, ad research and more) with the inputs each one needs.", z.object({}), () => api("GET", "/v1/assistant/templates"));
+  tool("plan_template", "Turn a template plus its inputs into a saved plan with every extraction step and its credit estimate. Nothing runs or is charged until run_plan.", z.object({ template_id: id, inputs: z.record(z.string(), z.string().max(2_000)).default({}) }), ({ template_id, inputs }) => api("POST", `/v1/assistant/templates/${template_id}/plans`, { body: { inputs } }));
+  tool("get_plan", "Get a plan's steps, status, and the job ID started for each step.", z.object({ plan_id: id }), ({ plan_id }) => api("GET", `/v1/assistant/plans/${plan_id}`));
+  tool("run_plan", "Start every step of a previewed plan as extraction jobs. Confirm the credit estimate with the user first; a plan runs only once.", z.object({ plan_id: id }), ({ plan_id }) => api("POST", `/v1/assistant/plans/${plan_id}/approve`));
   return server;
 }
 

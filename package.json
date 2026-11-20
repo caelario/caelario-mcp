@@ -1,6 +1,6 @@
 {
   "name": "caelario-mcp",
-  "version": "0.1.9",
+  "version": "0.2.0",
   "mcpName": "io.github.chunkydonut21/caelario",
   "description": "MCP server for social media data from Instagram, TikTok, YouTube, X and Facebook. Run extractions, batches, schedules, saved results and usage workflows through Caelario.",
   "type": "module",

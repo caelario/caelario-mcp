@@ -59,10 +59,10 @@ test("stdio package exposes the complete operational tool set", async () => {
   try {
     await client.connect(transport);
     const names = new Set((await client.listTools()).tools.map((tool) => tool.name));
-    for (const expected of ["discover_platforms", "get_operation_guide", "estimate_credits", "extract_now", "create_extraction", "wait_for_extraction", "get_extraction_result", "create_batch", "create_schedule", "manage_schedule"]) {
+    for (const expected of ["discover_platforms", "get_operation_guide", "estimate_credits", "extract_now", "create_extraction", "wait_for_extraction", "get_extraction_result", "create_batch", "create_schedule", "manage_schedule", "list_templates", "plan_template", "get_plan", "run_plan"]) {
       assert.ok(names.has(expected), expected);
     }
-    assert.equal(names.size, 21);
+    assert.equal(names.size, 25);
   } finally {
     await client.close();
   }

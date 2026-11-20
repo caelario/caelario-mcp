@@ -7,8 +7,9 @@ results and usage workflows through Caelario.
 Source: <https://github.com/chunkydonut21/caelario-mcp>
 
 The official local server gives Codex and Claude Code typed tools for capability
-discovery, immediate and durable extraction, result pagination, and credit
-estimates.
+discovery, immediate and durable extraction, result pagination, credit
+estimates, and ready-made research templates (competitor review, creator
+vetting, trends, ad research) that preview their credit cost before running.
 
 ## New to Caelario?
 
