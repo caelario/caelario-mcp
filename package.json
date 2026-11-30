@@ -1,8 +1,8 @@
 {
   "name": "caelario-mcp",
-  "version": "0.2.0",
+  "version": "0.3.1",
   "mcpName": "io.github.chunkydonut21/caelario",
-  "description": "MCP server for social media data from Instagram, TikTok, YouTube, X and Facebook. Run extractions, batches, schedules, saved results and usage workflows through Caelario.",
+  "description": "Caelario MCP server: social media research & insights on Instagram, TikTok, YouTube, X and Facebook. Research brands, creators, trends and ads, track what changes, and run research templates from Claude Code or Codex. https://caelario.com",
   "type": "module",
   "license": "MIT",
   "homepage": "https://caelario.com/mcp-server",
@@ -43,13 +43,21 @@
     "caelario",
     "mcp",
     "model-context-protocol",
-    "social-data",
+    "mcp-server",
+    "social-media-research",
+    "social-media-insights",
+    "social-media-analytics",
+    "competitor-analysis",
+    "influencer-research",
+    "ad-library",
     "instagram",
     "tiktok",
     "youtube",
-    "facebook",
+    "x",
     "twitter",
-    "codex",
-    "claude"
+    "facebook",
+    "claude",
+    "claude-code",
+    "codex"
   ]
 }

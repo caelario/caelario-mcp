@@ -123,26 +123,81 @@ function billing(capability) {
   return `${capability.credits_per_result} credit${capability.credits_per_result === 1 ? "" : "s"} per delivered result.`;
 }
 
-function pagedResult(job, offset, limit, textOffset, textLimit) {
-  const page = (value) => Array.isArray(value) ? value.slice(offset, offset + limit) : value;
+// Compact pages: one page of 25 Instagram posts was about 200,000 characters,
+// mostly signed media links, empty fields and long nested lists.
+const PAGE_CHAR_BUDGET = 40_000;
+const LONG_TEXT_CHARS = 1_500;
+const LIST_ITEMS_IN_ROW = 10;
+const MEDIA_LINK_CHARS = 100;
+const MEDIA_KEYS = new Set(["media_url", "thumbnail_url", "video_url", "display_url", "image_url", "cover_url", "profile_pic_url", "profile_image_url", "avatar_url", "audio_url", "download_url", "thumbnail", "image", "cover", "video", "preview_url", "media_urls", "image_urls"]);
+const COMPACT_NOTE = "Compact view: empty fields are left out, media links and long text are shortened, lists inside a row keep their first 10 items, and a page stops at about 40,000 characters (pagination.next_offset continues). Call again with compact=false for full rows.";
+
+const isEmpty = (value) => value == null || value === "" || (Array.isArray(value) && value.length === 0) || (typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 0);
+const sizeOf = (value) => JSON.stringify(value ?? null).length;
+const shorten = (text, keep) => text.length <= keep ? text : `${text.slice(0, keep)}… (+${text.length - keep} chars)`;
+
+function compactValue(value, key = "", depth = 0) {
+  if (typeof value === "string") return MEDIA_KEYS.has(key) || (value.startsWith("http") && value.length > 300) ? shorten(value, MEDIA_LINK_CHARS) : shorten(value, LONG_TEXT_CHARS);
+  if (Array.isArray(value)) {
+    const items = value.slice(0, LIST_ITEMS_IN_ROW).map((item) => compactValue(item, key, depth + 1));
+    if (value.length > LIST_ITEMS_IN_ROW) items.push(`… ${value.length - LIST_ITEMS_IN_ROW} more`);
+    return items;
+  }
+  if (value && typeof value === "object") {
+    if (depth > 6) return "…";
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (isEmpty(v)) continue;
+      const item = compactValue(v, k, depth + 1);
+      if (!isEmpty(item)) out[k] = item;
+    }
+    return out;
+  }
+  return value;
+}
+
+function pageRows(rows, offset, limit, budget) {
+  const window = rows.slice(offset, offset + limit);
+  const info = pageInfo(rows.length, offset, limit);
+  if (!budget) return [window, info];
+  const out = [];
+  for (const row of window) {
+    const item = compactValue(row);
+    const cost = sizeOf(item);
+    // Always return at least one row so paging can move forward.
+    if (out.length && cost > budget.left) break;
+    out.push(item);
+    budget.left -= cost;
+  }
+  if (out.length < window.length) Object.assign(info, { returned: out.length, next_offset: offset + out.length, stopped_at_char_budget: true });
+  return [out, info];
+}
+
+function pagedResult(job, offset, limit, textOffset, textLimit, compact = true) {
+  const budget = compact ? { left: PAGE_CHAR_BUDGET } : null;
   let result = job.result;
   const pagination = {};
   if (Array.isArray(result)) {
-    pagination.result = pageInfo(result.length, offset, limit);
-    result = page(result);
+    [result, pagination.result] = pageRows(result, offset, limit, budget);
   } else if (result && typeof result === "object") {
-    result = { ...result };
-    for (const [key, value] of Object.entries(result)) {
-      if (Array.isArray(value)) {
-        pagination[key] = pageInfo(value.length, offset, limit);
-        result[key] = page(value);
-      } else if (typeof value === "string" && (textOffset || value.length > textLimit)) {
+    const source = result;
+    result = { ...source };
+    const lists = Object.keys(source).filter((key) => Array.isArray(source[key]));
+    for (const [key, value] of Object.entries(source)) {
+      if (Array.isArray(value)) continue;
+      if (typeof value === "string" && (textOffset || value.length > textLimit)) {
         pagination[key] = pageInfo(value.length, textOffset, textLimit);
         result[key] = value.slice(textOffset, textOffset + textLimit);
+      } else if (compact) {
+        result[key] = compactValue(value);
       }
+      if (budget) budget.left -= sizeOf(result[key]);
     }
+    for (const key of lists) [result[key], pagination[key]] = pageRows(source[key], offset, limit, budget);
+    if (compact) for (const key of Object.keys(result)) if (isEmpty(result[key]) && !lists.includes(key)) delete result[key];
   }
-  return { job_id: job.id, status: job.status, error: job.error ?? null, request_cursor: job.request_cursor ?? null, ready: job.status === "completed" && job.result != null, result_count: job.result_count, billed_credits: job.billed_credits, source_exhausted: Boolean(job.source_exhausted), next_cursor: job.next_cursor ?? null, notices: job.notices ?? [], result, pagination };
+  const extra = compact ? { compact: true, compact_note: COMPACT_NOTE } : {};
+  return { ...extra, job_id: job.id, status: job.status, error: job.error ?? null, request_cursor: job.request_cursor ?? null, ready: job.status === "completed" && job.result != null, result_count: job.result_count, billed_credits: job.billed_credits, source_exhausted: Boolean(job.source_exhausted), next_cursor: job.next_cursor ?? null, notices: job.notices ?? [], result, pagination };
 }
 
 function pageInfo(total, offset, limit) {
@@ -203,10 +258,10 @@ export function createServer() {
     const perTarget = capability.base_credits + Math.ceil(normalizedLimit * capability.credits_per_result / Math.max(1, capability.results_per_credit)) + Math.ceil(included);
     return { ...input, normalized_limit: normalizedLimit, maximum_reserved_credits_per_target: perTarget, maximum_reserved_credits_total: perTarget * input.target_count, settlement: "Actual billing uses delivered results and releases unused reservation." };
   });
-  tool("extract_now", "Run one bounded target synchronously and return a model-safe result page.", extractionSchema.extend({ result_offset: z.number().int().min(0).default(0), result_limit: z.number().int().min(1).max(100).default(50), text_offset: z.number().int().min(0).default(0), text_limit: z.number().int().min(1).max(50_000).default(20_000) }), async (input) => {
+  tool("extract_now", "Run one bounded target synchronously and return a model-safe result page.", extractionSchema.extend({ result_offset: z.number().int().min(0).default(0), result_limit: z.number().int().min(1).max(100).default(50), text_offset: z.number().int().min(0).default(0), text_limit: z.number().int().min(1).max(50_000).default(20_000), compact: z.boolean().default(true).describe("Default true: empty fields left out, media links and long text shortened, page capped at about 40,000 characters. false returns full rows.") }), async (input) => {
     const idempotencyKey = input.idempotency_key || randomUUID();
     const job = await api("POST", "/v1/extract", { body: requestBody(input), idempotencyKey });
-    return { idempotency_key: idempotencyKey, ...pagedResult(job, input.result_offset, input.result_limit, input.text_offset, input.text_limit) };
+    return { idempotency_key: idempotencyKey, ...pagedResult(job, input.result_offset, input.result_limit, input.text_offset, input.text_limit, input.compact) };
   });
   tool("create_extraction", "Create one durable extraction job for work that may continue in the background.", extractionSchema, async (input) => {
     const idempotencyKey = input.idempotency_key || randomUUID();
@@ -214,7 +269,7 @@ export function createServer() {
   });
   tool("list_extractions", "List recent durable extraction jobs without embedding their large results.", z.object({ limit: z.number().int().min(1).max(100).default(25) }), (input) => api("GET", "/v1/jobs", { params: input }));
   tool("get_extraction", "Get one job's progress, billing, and error metadata.", z.object({ job_id: id }), async ({ job_id }) => withoutResult(await api("GET", `/v1/jobs/${job_id}`)));
-  tool("get_extraction_result", "Page through a completed job's structured result without flooding model context.", z.object({ job_id: id, offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(100).default(50), text_offset: z.number().int().min(0).default(0), text_limit: z.number().int().min(1).max(50_000).default(20_000) }), async (input) => pagedResult(await api("GET", `/v1/jobs/${input.job_id}`), input.offset, input.limit, input.text_offset, input.text_limit));
+  tool("get_extraction_result", "Page through a completed job's structured result without flooding model context.", z.object({ job_id: id, offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(100).default(50), text_offset: z.number().int().min(0).default(0), text_limit: z.number().int().min(1).max(50_000).default(20_000), compact: z.boolean().default(true).describe("Default true: empty fields left out, media links and long text shortened, page capped at about 40,000 characters (follow pagination.next_offset). false returns full rows.") }), async (input) => pagedResult(await api("GET", `/v1/jobs/${input.job_id}`), input.offset, input.limit, input.text_offset, input.text_limit, input.compact));
   tool("wait_for_extraction", "Wait briefly for a durable job to become terminal without returning its large result.", z.object({ job_id: id, timeout_seconds: z.number().min(1).max(120).default(60), poll_interval_seconds: z.number().min(.5).max(10).default(2) }), async (input) => {
     const deadline = Date.now() + input.timeout_seconds * 1_000;
     while (true) {

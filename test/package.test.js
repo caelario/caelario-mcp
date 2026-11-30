@@ -193,6 +193,30 @@ test("failed result pages retain the reason and never claim readiness", async ()
   });
 });
 
+test("result pages are compact by default and stop at a character budget", async () => {
+  const signed = "https://scontent.cdninstagram.com/v/t51/" + "x".repeat(900) + "?oh=abc";
+  const post = { shortcode: "ABC", content_url: "https://www.instagram.com/p/ABC/", caption: "c".repeat(4_000), music: null, mentions: [],
+    media_url: signed, slides: Array.from({ length: 20 }, () => ({ media_url: signed })) };
+  await withTestMcp((req, res) => {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ id: "big-job", status: "completed", result: { profile: { username: "brand", bio: null }, posts: Array.from({ length: 50 }, () => post) } }));
+  }, async (client) => {
+    const page = (await client.callTool({ name: "get_extraction_result", arguments: { job_id: "big-job" } })).structuredContent.result;
+    assert.equal(page.compact, true);
+    const rows = page.result.posts;
+    assert.ok(rows.length >= 1 && rows.length < 50);
+    assert.ok(JSON.stringify(page.result).length < 50_000);
+    assert.equal(page.pagination.posts.next_offset, rows.length);
+    assert.equal(rows[0].content_url, "https://www.instagram.com/p/ABC/");
+    assert.ok(!("music" in rows[0]) && !("mentions" in rows[0]));
+    assert.ok(rows[0].media_url.length < 150 && rows[0].caption.length < 1_600);
+    assert.equal(rows[0].slides.at(-1), "… 10 more");
+    assert.deepEqual(page.result.profile, { username: "brand" });
+    const full = (await client.callTool({ name: "get_extraction_result", arguments: { job_id: "big-job", limit: 2, compact: false } })).structuredContent.result;
+    assert.equal(full.result.posts[0].media_url, signed);
+  });
+});
+
 test("installer rejects shell metacharacters and non-HTTP API origins", () => {
   for (const url of ["https://api.example&example.com", "https://api.example%25.com", "ftp://localhost"]) {
     assert.throws(() => registrationCommand("codex", "cae_test_1234567890", url, "win32"));

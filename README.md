@@ -1,10 +1,17 @@
 # Caelario MCP
 
-MCP server for social media data from Instagram, TikTok, YouTube, X and
-Facebook. Run extractions, search and discovery, batches, schedules, saved
-results and usage workflows through Caelario.
+MCP server for [Caelario](https://caelario.com), social media research &
+insights on Instagram, TikTok, YouTube, X and Facebook, plus the Meta and TikTok
+ad libraries. Research any brand, creator, trend or market, track what changes
+with schedules, and run research templates. Search and discovery, batches,
+saved results and usage workflows are included.
 
+Website: <https://caelario.com> ·
 Source: <https://github.com/chunkydonut21/caelario-mcp>
+
+Using Claude, ChatGPT or Cursor without a terminal? Add the hosted connector
+`https://mcp.caelario.com/mcp` instead. You sign in and approve in the browser,
+with no key and no install.
 
 The official local server gives Codex and Claude Code typed tools for capability
 discovery, immediate and durable extraction, result pagination, credit
@@ -16,7 +23,7 @@ vetting, trends, ad research) that preview their credit cost before running.
 [Open the guided setup](https://app.caelario.com/connect). Create a free account
 with Google or email, choose Codex or Claude Code, and create a connection key.
 The page shows each step and helps you check the connection. New accounts start
-with 200 free credits.
+with 300 free credits, valid for 30 days, no card needed.
 
 The installer opens this setup page automatically when you do not already have
 a key, or when the key in your terminal environment is rejected. It lets you
@@ -54,7 +61,7 @@ The installer finds your assistant before starting setup. On Windows it also
 finds the Codex desktop app when `codex` is absent from your terminal PATH. It
 prompts for a Caelario workspace API key and registers the stdio server at user
 scope. It does not ask for Instagram, TikTok, YouTube, X, or
-Facebook credentials; provider identities are managed by Caelario.
+Facebook credentials.
 
 After installation, restart the client and ask:
 
@@ -68,9 +75,9 @@ with identical arguments. This recovers the original request instead of starting
 another paid extraction. The default HTTP timeout is 120 seconds; failed job
 results include their error and remain marked as not ready.
 
-The connector is released under the MIT License. Caelario's hosted API,
-provider implementations, acquisition infrastructure, and managed identities
-are separate proprietary services and are not included in this package.
+The connector is released under the MIT License. Caelario's hosted API and
+platform are separate proprietary services and are not included in this
+package.
 
 The npm artifact also includes official MCP Registry metadata under
 `io.github.chunkydonut21/caelario`. npm publication must happen before the
