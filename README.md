@@ -1,5 +1,7 @@
 # Caelario MCP
 
+[![Caelario MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/caelario/caelario-mcp/badges/score.svg)](https://glama.ai/mcp/servers/caelario/caelario-mcp)
+
 MCP server for [Caelario](https://caelario.com), social media research &
 insights on Instagram, TikTok, YouTube, X and Facebook, plus the Meta and TikTok
 ad libraries. Research any brand, creator, trend or market, track what changes
