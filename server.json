@@ -1,20 +1,20 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.chunkydonut21/caelario",
+  "name": "com.caelario/caelario",
   "title": "Caelario",
   "description": "Social media research & insights on Instagram, TikTok, YouTube, X and Facebook.",
   "websiteUrl": "https://caelario.com/mcp-server",
   "repository": {
-    "url": "https://github.com/chunkydonut21/caelario-mcp",
+    "url": "https://github.com/caelario/caelario-mcp",
     "source": "github",
     "id": "1346708115"
   },
-  "version": "0.3.2",
+  "version": "0.3.3",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "caelario-mcp",
-      "version": "0.3.2",
+      "version": "0.3.3",
       "transport": {
         "type": "stdio"
       },

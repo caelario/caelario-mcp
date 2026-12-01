@@ -1,17 +1,17 @@
 {
   "name": "caelario-mcp",
-  "version": "0.3.2",
-  "mcpName": "io.github.chunkydonut21/caelario",
+  "version": "0.3.3",
+  "mcpName": "com.caelario/caelario",
   "description": "Caelario MCP server: social media research & insights on Instagram, TikTok, YouTube, X and Facebook. Research brands, creators, trends and ads, track what changes, and run research templates from Claude Code or Codex. https://caelario.com",
   "type": "module",
   "license": "MIT",
   "homepage": "https://caelario.com/mcp-server",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/chunkydonut21/caelario-mcp.git"
+    "url": "git+https://github.com/caelario/caelario-mcp.git"
   },
   "bugs": {
-    "url": "https://github.com/chunkydonut21/caelario-mcp/issues"
+    "url": "https://github.com/caelario/caelario-mcp/issues"
   },
   "publishConfig": {
     "access": "public"

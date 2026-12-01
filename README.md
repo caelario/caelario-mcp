@@ -7,7 +7,7 @@ with schedules, and run research templates. Search and discovery, batches,
 saved results and usage workflows are included.
 
 Website: <https://caelario.com> ·
-Source: <https://github.com/chunkydonut21/caelario-mcp>
+Source: <https://github.com/caelario/caelario-mcp>
 
 Using Claude, ChatGPT or Cursor without a terminal? Add the hosted connector
 `https://mcp.caelario.com/mcp` instead. You sign in and approve in the browser,
@@ -80,5 +80,5 @@ platform are separate proprietary services and are not included in this
 package.
 
 The npm artifact also includes official MCP Registry metadata under
-`io.github.chunkydonut21/caelario`. npm publication must happen before the
+`com.caelario/caelario`. npm publication must happen before the
 separate Registry publication step.

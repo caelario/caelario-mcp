@@ -17,7 +17,7 @@ const installClient = (client, options) => runInstallClient(client, {
 test("package and MCP Registry metadata identify the same server", async () => {
   const packageJson = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
   const serverJson = JSON.parse(await readFile(new URL("../server.json", import.meta.url), "utf8"));
-  assert.equal(packageJson.mcpName, "io.github.chunkydonut21/caelario");
+  assert.equal(packageJson.mcpName, "com.caelario/caelario");
   assert.equal(serverJson.name, packageJson.mcpName);
   assert.equal(serverJson.version, packageJson.version);
   assert.equal(serverJson.websiteUrl, "https://caelario.com/mcp-server");
