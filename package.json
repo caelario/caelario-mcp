@@ -1,8 +1,8 @@
 {
   "name": "caelario-mcp",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "mcpName": "com.caelario/caelario",
-  "description": "Caelario MCP server: social media research & insights on Instagram, TikTok, YouTube, X and Facebook. Research brands, creators, trends and ads, track what changes, and run research templates from Claude Code or Codex. https://caelario.com",
+  "description": "Caelario MCP server: social media data, research and insights for AI agents. Collect Instagram, TikTok, YouTube, X and Facebook posts, comments, followers, trends and transcripts plus Meta and TikTok ad library ads; research brands, competitors and creators in Claude, Codex or Cursor. https://caelario.com",
   "type": "module",
   "license": "MIT",
   "homepage": "https://caelario.com/mcp-server",
@@ -58,6 +58,21 @@
     "facebook",
     "claude",
     "claude-code",
-    "codex"
+    "codex",
+    "social-media-data",
+    "social-media-scraper",
+    "instagram-scraper",
+    "tiktok-scraper",
+    "youtube-scraper",
+    "twitter-scraper",
+    "facebook-scraper",
+    "meta-ad-library",
+    "tiktok-ad-library",
+    "comments",
+    "sentiment-analysis",
+    "brand-monitoring",
+    "transcripts",
+    "ai-agents",
+    "cursor"
   ]
 }

@@ -9,12 +9,12 @@
     "source": "github",
     "id": "1346708115"
   },
-  "version": "0.3.4",
+  "version": "0.3.5",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "caelario-mcp",
-      "version": "0.3.4",
+      "version": "0.3.5",
       "transport": {
         "type": "stdio"
       },
@@ -27,6 +27,12 @@
           "name": "CAELARIO_API_KEY"
         }
       ]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.caelario.com/mcp"
     }
   ]
 }

@@ -528,3 +528,8 @@ test("bundled desktop executable registers without a shell and redacts child out
   assert.ok(!output.join("").includes(secret));
   assert.ok(output.join("").includes("Restart the client"));
 });
+
+test("registry metadata also lists the hosted connector", async () => {
+  const serverJson = JSON.parse(await readFile(new URL("../server.json", import.meta.url), "utf8"));
+  assert.deepEqual(serverJson.remotes, [{ type: "streamable-http", url: "https://mcp.caelario.com/mcp" }]);
+});
