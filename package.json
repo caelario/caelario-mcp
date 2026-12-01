@@ -1,6 +1,6 @@
 {
   "name": "caelario-mcp",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "mcpName": "io.github.chunkydonut21/caelario",
   "description": "Caelario MCP server: social media research & insights on Instagram, TikTok, YouTube, X and Facebook. Research brands, creators, trends and ads, track what changes, and run research templates from Claude Code or Codex. https://caelario.com",
   "type": "module",
