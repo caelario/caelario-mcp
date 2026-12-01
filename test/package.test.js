@@ -262,9 +262,29 @@ test("help and missing-key errors guide unregistered users to setup without spen
     const result = await client.callTool({ name: "get_account", arguments: {} });
     assert.equal(result.isError, true);
     assert.ok(result.content[0].text.includes(SETUP_URL));
-    assert.ok(result.content[0].text.includes("never into chat"));
+    assert.ok(result.content[0].text.includes("CAELARIO_API_KEY"));
+    assert.equal(JSON.parse(result.content[0].text).error, "key_required");
   }, { CAELARIO_API_KEY: "" });
   assert.equal(requests, 0);
+});
+
+test("free tools browse platforms and templates without a key and never send one", async () => {
+  const seen = [];
+  await withTestMcp((req, res) => {
+    seen.push({ url: req.url, key: req.headers["x-api-key"] });
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify(req.url.startsWith("/v1/public/templates") ? [{ id: "instagram-competitor" }] : [{ platform: "instagram", operations: [{ operation: "posts", max_results: 200, credits_per_result: 1, available: true }] }]));
+  }, async (client) => {
+    const platforms = await client.callTool({ name: "discover_platforms", arguments: {} });
+    assert.notEqual(platforms.isError, true);
+    const templates = await client.callTool({ name: "list_templates", arguments: {} });
+    assert.notEqual(templates.isError, true);
+    assert.ok(templates.content[0].text.includes("instagram-competitor"));
+    const estimate = await client.callTool({ name: "estimate_credits", arguments: { platform: "instagram", operation: "posts", limit: 10 } });
+    assert.notEqual(estimate.isError, true);
+  }, { CAELARIO_API_KEY: "" });
+  assert.deepEqual(seen.map((item) => item.url), ["/v1/platforms", "/v1/public/templates", "/v1/platforms"]);
+  assert.ok(seen.every((item) => item.key === undefined));
 });
 
 test("credit estimate respects unavailable operations from the live catalog", async () => {

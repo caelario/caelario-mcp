@@ -24,9 +24,11 @@ const textOffset = z.number().int().min(0).default(0).describe("Character to sta
 const textLimit = z.number().int().min(1).max(50_000).default(20_000).describe("Characters of each long text field to return, 1-50,000. Default 20,000.");
 const listLimit = (fallback, things) => z.number().int().min(1).max(100).default(fallback).describe(`Number of ${things} to return, newest first, 1-100. Default ${fallback}.`);
 
+// Shown when a tool that needs an account runs without a key (for example in a browser playground).
+export const KEY_REQUIRED_MESSAGE = `Add your Caelario key to use this tool. Get one free at ${SETUP_URL} (choose Another app), then set it as CAELARIO_API_KEY in this app's MCP server settings. Browsing platforms, prices and templates works without a key.`;
+
 function apiConfiguration() {
   const apiKey = (process.env.CAELARIO_API_KEY || "").trim();
-  if (!apiKey) throw new Error(`Create a free Caelario account and connection key at ${SETUP_URL}, then run npx -y caelario-mcp@latest install codex (or install claude). Paste the key into the installer, never into chat.`);
   const baseUrl = new URL(process.env.CAELARIO_API_URL || "https://api.caelario.com");
   if (!["https:", "http:"].includes(baseUrl.protocol)) throw new Error("CAELARIO_API_URL requires HTTP or HTTPS");
   if (baseUrl.protocol !== "https:" && !["localhost", "127.0.0.1", "[::1]"].includes(baseUrl.hostname)) {
@@ -45,8 +47,10 @@ class ApiError extends Error {
   }
 }
 
-async function api(method, path, { body, params, idempotencyKey } = {}) {
+// open: the endpoint is public, so it runs without a key (discovery, prices and templates).
+async function api(method, path, { body, params, idempotencyKey, open = false } = {}) {
   const { apiKey, baseUrl } = apiConfiguration();
+  if (!apiKey && !open) throw new ApiError(KEY_REQUIRED_MESSAGE, { error: "key_required", setup_url: SETUP_URL, retryable: false });
   const timeout = Number(process.env.CAELARIO_MCP_TIMEOUT_MS || 120_000);
   if (!Number.isSafeInteger(timeout) || timeout <= 0 || timeout > 2_147_483_647) {
     throw new Error("CAELARIO_MCP_TIMEOUT_MS must be a positive integer");
@@ -67,7 +71,7 @@ async function api(method, path, { body, params, idempotencyKey } = {}) {
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
-        "X-API-Key": apiKey,
+        ...(apiKey ? { "X-API-Key": apiKey } : {}),
         "User-Agent": `caelario-mcp/${VERSION}`,
         ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
       },
@@ -93,7 +97,7 @@ async function api(method, path, { body, params, idempotencyKey } = {}) {
     const detail = payload?.detail;
     const code = typeof detail === "object" ? detail?.error : undefined;
     const message = typeof detail === "object" ? detail?.message : typeof detail === "string" ? detail : undefined;
-    const safeMessage = typeof message === "string" ? message.replaceAll(apiKey, "[redacted]") : undefined;
+    const safeMessage = typeof message === "string" ? (apiKey ? message.replaceAll(apiKey, "[redacted]") : message) : undefined;
     const jobId = typeof detail?.job_id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(detail.job_id) ? detail.job_id : undefined;
     throw new ApiError(`Caelario API request failed (${response.status})${safeMessage ? `: ${safeMessage}` : ""}`, {
       error: typeof code === "string" && /^[a-z0-9_]{1,64}$/.test(code) ? code : "api_request_failed",
@@ -235,12 +239,50 @@ const compactParam = (extra) => z.boolean().default(true).describe(`Default true
 // Shared wording, kept in step with src/social_api/mcp/server.py.
 const PER_RESULT = "Uses credits for delivered results at the rate get_operation_guide shows (per result, or a flat amount for a few collections); credits are held at the start and the unused part is released, and failed, cancelled or empty runs are free.";
 
+// Every tool carries a title and an explicit read/write hint. "write" creates work
+// or spends credits; "destructive" stops, changes or deletes existing jobs or schedules.
+export const TOOL_ANNOTATIONS = {
+  discover_platforms: ["Discover platforms", "read"],
+  get_operation_guide: ["Get operation guide", "read"],
+  get_account: ["Get account", "read"],
+  get_credit_usage: ["Get credit usage", "read"],
+  estimate_credits: ["Estimate credits", "read"],
+  create_extraction: ["Create extraction", "write"],
+  extract_now: ["Extract now", "write"],
+  list_extractions: ["List extractions", "read"],
+  get_extraction: ["Get extraction", "read"],
+  get_extraction_result: ["Get extraction result", "read"],
+  wait_for_extraction: ["Wait for extraction", "read"],
+  cancel_extraction: ["Cancel extraction", "destructive"],
+  create_batch: ["Create batch", "write"],
+  list_batches: ["List batches", "read"],
+  get_batch: ["Get batch", "read"],
+  cancel_batch: ["Cancel batch", "destructive"],
+  list_schedules: ["List schedules", "read"],
+  get_schedule: ["Get schedule", "read"],
+  create_schedule: ["Create schedule", "write"],
+  update_schedule: ["Update schedule", "destructive"],
+  manage_schedule: ["Pause, resume, run or delete schedule", "destructive"],
+  list_templates: ["List research templates", "read"],
+  plan_template: ["Preview research template", "write"],
+  get_plan: ["Get research plan", "read"],
+  run_plan: ["Run research plan", "write"],
+};
+
+function annotationsFor(name) {
+  const entry = TOOL_ANNOTATIONS[name];
+  if (!entry) throw new Error(`Missing annotations for tool ${name}`);
+  const [title, kind] = entry;
+  const readOnly = kind === "read";
+  return { title, annotations: { title, readOnlyHint: readOnly, destructiveHint: !readOnly && kind === "destructive", idempotentHint: readOnly, openWorldHint: !readOnly } };
+}
+
 export function createServer() {
   const server = new McpServer(
     { name: "Caelario", version: VERSION },
-    { instructions: "For first-time setup or a missing connection key, direct the user to https://app.caelario.com/connect to create an account and follow the browser setup. Never ask them to paste the key into chat. Use discover_platforms and get_operation_guide before unfamiliar or expensive work. Prefer extract_now for one bounded target. Use durable jobs or batches for larger work, then wait and page the result. For common research jobs (competitor reviews, creator vetting, hashtag and market trends, ad research, audience and post-engagement studies) call list_templates, preview one with plan_template (free; shows each step and its credit estimate), confirm with the user, then run_plan and read each job's result. Only a Caelario workspace API key is needed; never ask users for social-network credentials." },
+    { instructions: "discover_platforms, get_operation_guide, estimate_credits and list_templates work without a key. For other tools without a connection key, direct the user to https://app.caelario.com/connect to create an account and get one. Never ask them to paste the key into chat. Use discover_platforms and get_operation_guide before unfamiliar or expensive work. Prefer extract_now for one bounded target. Use durable jobs or batches for larger work, then wait and page the result. For common research jobs (competitor reviews, creator vetting, hashtag and market trends, ad research, audience and post-engagement studies) call list_templates, preview one with plan_template (free; shows each step and its credit estimate), confirm with the user, then run_plan and read each job's result. Only a Caelario workspace API key is needed; never ask users for social-network credentials." },
   );
-  const tool = (name, description, inputSchema, handler) => server.registerTool(name, { description, inputSchema }, async (input) => {
+  const tool = (name, description, inputSchema, handler) => server.registerTool(name, { ...annotationsFor(name), description, inputSchema }, async (input) => {
     try {
       return response(await handler(input));
     } catch (error) {
@@ -249,16 +291,16 @@ export function createServer() {
     }
   });
 
-  tool("discover_platforms", "List every platform Caelario covers (instagram, tiktok, youtube, x, facebook, including the Meta and TikTok ad libraries) with each operation's max_results, credit rate and availability. Free and read-only. Call it first to get the platform and operation names the other tools take, then get_operation_guide for one operation. Returns a list of platforms, each with an operations array (operation, max_results, credits_per_result, results_per_credit, base_credits, available).", z.object({}), () => api("GET", "/v1/platforms"));
+  tool("discover_platforms", "List every platform Caelario covers (instagram, tiktok, youtube, x, facebook, including the Meta and TikTok ad libraries) with each operation's max_results, credit rate and availability. Free and read-only. Call it first to get the platform and operation names the other tools take, then get_operation_guide for one operation. Returns a list of platforms, each with an operations array (operation, max_results, credits_per_result, results_per_credit, base_credits, available).", z.object({}), () => api("GET", "/v1/platforms", { open: true }));
   tool("get_operation_guide", "Check one operation before running it: its max_results, availability and a plain sentence on how it is billed. Free and read-only. Use it after discover_platforms and before extract_now, create_extraction, create_batch or create_schedule, especially for large or unfamiliar work. Returns platform, operation, capability and billing; fails if the platform does not offer the operation.", z.object({ platform, operation }), async (input) => {
-    const catalog = await api("GET", "/v1/platforms");
+    const catalog = await api("GET", "/v1/platforms", { open: true });
     const { capability } = capabilityFor(catalog, input.platform, input.operation);
     return { platform: input.platform.toLowerCase(), operation: input.operation, capability, billing: billing(capability) };
   });
   tool("get_account", "Return the workspace this connection belongs to and its limits: monthly quota, requests per minute, largest result limit and most active jobs at once. Free and read-only. Use it to confirm the connection works; use get_credit_usage for the credit balance.", z.object({}), () => api("GET", "/v1/account"));
   tool("get_credit_usage", "Return the workspace's credits for the current period: remaining, reserved by running jobs, used, purchased and promotional (with expiry dates), plus lifetime totals. Free and read-only. Check it before large work; use estimate_credits to price one request.", z.object({}), () => api("GET", "/v1/usage/current"));
   tool("estimate_credits", "Work out the most credits a request can hold before you start it, using the live price list. Free and read-only; nothing runs. Use it before create_extraction, create_batch or create_schedule with large limits or many targets. Returns normalized_limit, maximum_reserved_credits_per_target and maximum_reserved_credits_total; actual billing counts only delivered results and releases the rest.", z.object({ platform, operation, limit, include_posts: includePosts, target_count: z.number().int().min(1).max(100).default(1).describe("How many targets the same request will cover, 1-100, as in create_batch or create_schedule. Default 1. Example: 20") }), async (input) => {
-    const catalog = await api("GET", "/v1/platforms");
+    const catalog = await api("GET", "/v1/platforms", { open: true });
     const { definition, capability } = capabilityFor(catalog, input.platform, input.operation);
     if (capability.available === false) throw new ApiError(capability.unavailable_reason || "This operation is temporarily unavailable.", { error: "operation_unavailable", retryable: false });
     const single = new Set(["profile", "post", "video", "transcript", "adlibrary_ad", "adlibrary_ad_transcript", "profile_analytics", "playlist"]);
@@ -309,7 +351,7 @@ export function createServer() {
   tool("create_schedule", `Create a schedule that runs one operation for up to 100 targets once, daily, weekly or monthly in a chosen timezone, to track changes over time. Creating it is free; each run starts jobs billed like create_batch, with credits for each delivered result and nothing for failed or empty runs. If a run is still going when the next is due, the next one is skipped. Each call creates a new schedule. Returns the schedule with its id and next_run_at; change it with update_schedule or manage_schedule.`, scheduleSchema, (input) => api("POST", "/v1/schedules", { body: { ...input, overlap_policy: "skip" } }));
   tool("update_schedule", "Replace every setting of an existing schedule; send all fields, not only the changed ones. Its run history is kept and a paused schedule stays paused. Free; later runs use credits as in create_schedule. Returns the updated schedule.", scheduleSchema.extend({ schedule_id: scheduleId }), ({ schedule_id, ...input }) => api("PUT", `/v1/schedules/${schedule_id}`, { body: { ...input, overlap_policy: "skip" } }));
   tool("manage_schedule", "Pause, resume, run now or delete one schedule. pause and resume are free; resume fails for a once schedule that already ran. run starts one run now (skipped if the previous run is still going) and uses credits like a scheduled run; delete stops all future runs and removes the schedule from lists, while past jobs and results stay. Returns the updated schedule; delete returns nothing.", z.object({ schedule_id: scheduleId, action: z.enum(["pause", "resume", "run", "delete"]).describe("pause stops future runs, resume restarts them (fails for a once schedule that already ran), run starts one run now (skipped if the previous run is still going), delete removes the schedule.") }), ({ schedule_id, action }) => action === "delete" ? api("DELETE", `/v1/schedules/${schedule_id}`) : api("POST", `/v1/schedules/${schedule_id}/${action}`));
-  tool("list_templates", "List ready-made research templates (competitor review, creator vetting, hashtag and market trends, ad research, audience and post-engagement studies) with each one's id, inputs, steps and flat price in credits. Free and read-only. Use it for common research jobs instead of planning single extractions by hand, then preview one with plan_template using its id and input keys. basic_steps is what run_plan performs; deep_steps are extra context for a full report.", z.object({}), () => api("GET", "/v1/assistant/templates"));
+  tool("list_templates", "List ready-made research templates (competitor review, creator vetting, hashtag and market trends, ad research, audience and post-engagement studies) with each one's id, inputs, steps and flat price in credits. Free and read-only. Use it for common research jobs instead of planning single extractions by hand, then preview one with plan_template using its id and input keys. basic_steps is what run_plan performs; deep_steps are extra context for a full report.", z.object({}), () => ((process.env.CAELARIO_API_KEY || "").trim() ? api("GET", "/v1/assistant/templates") : api("GET", "/v1/public/templates", { open: true })));
   tool("plan_template", "Preview a template for given inputs: saves a plan listing its steps and the template's flat price in credits (estimated_credits). Free; nothing runs or is charged until run_plan, and each call saves a new plan. Follow-up steps pick their targets from earlier results. Steps marked deep=true are extra context for a full report and are not run by run_plan. Show the user the steps and price, then pass the returned id to run_plan.", z.object({ template_id: id.describe("Template id from list_templates. Example: instagram-competitor"), inputs: z.record(z.string(), z.string().max(2_000)).default({}).describe("Template inputs as an object of input key to value. Every input key list_templates shows for the template is required. Example: {\"handle\": \"nike\"}") }), ({ template_id, inputs }) => api("POST", `/v1/assistant/templates/${template_id}/plans`, { body: { inputs } }));
   tool("get_plan", "Get a plan's status, its steps and the job id started for each step, with each step's status, result_count and billed_credits. Free and read-only. After run_plan, poll it until every step has finished (some follow-up steps start later), then read each job with get_extraction_result. For a template plan the charge is in recipe (price, settled once finished, returned); per-step billed_credits stays 0.", z.object({ plan_id: planId }), ({ plan_id }) => api("GET", `/v1/assistant/plans/${plan_id}`));
   tool("run_plan", "Start a plan made by plan_template as extraction jobs. Uses credits: the template's flat price, less when results are thin and nothing when they are empty. Confirm the price with the user first. A plan that has started cannot run again (a second call returns plan_not_approvable); if it fails for lack of credits nothing is charged and it can be run again after topping up. Returns the plan with the job ids started; follow-up steps start as results come in, so poll get_plan.", z.object({ plan_id: planId }), ({ plan_id }) => api("POST", `/v1/assistant/plans/${plan_id}/approve`));
